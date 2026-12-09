@@ -728,8 +728,11 @@ function updateNovo(){
   if(modo==="novo"&&autoCode)$("#nCodigo").value=suggestNovo(sid,currentBox());
   if(modo==="unid"){
     const b=$("#nBase").value;$("#nCodigo").value=b?nextUnits(b,1)[0]:"";
-    if(b&&b!==lastPrefill){lastPrefill=b;const src=items.find(i=>i.codigo&&baseOf(i.codigo)===b&&!i.removido);
-      if(src){$("#nNum").value=src.numItem||"";$("#nTipo").value=src.tipo||"";$("#nDesc").value=src.descricao||"";$("#nSap").value=src.descricaoSap||""}}
+    if(b&&b!==lastPrefill){lastPrefill=b;
+      const lk=$("#lkNum").value.trim(),same=i=>i.codigo&&baseOf(i.codigo)===b&&!i.removido;
+      // prefere uma unidade com o mesmo código SAP digitado; nunca apaga o código SAP já informado
+      const src=(lk&&items.find(i=>same(i)&&i.numItem&&numKey(i.numItem)===numKey(lk)))||items.find(same);
+      if(src){$("#nNum").value=lk||src.numItem||"";$("#nTipo").value=src.tipo||"";$("#nDesc").value=src.descricao||"";$("#nSap").value=src.descricaoSap||""}}
   }
   const codes=plannedCodes(),ex=allCodes();
   const dup=codes.filter(c=>ex.has(norm(c)));
@@ -1048,6 +1051,21 @@ $("#fLogin").addEventListener("submit",async e=>{
 });
 $("#sair").addEventListener("click",async()=>{await sb.auth.signOut();location.hash="";location.reload()});
 
+/* Cadastro pré-preenchido por link (ex.: vindo da conferência de séries):
+   index.html?cad=1&num=<código SAP>&desc=<descrição>&sap=<descrição SAP>&serie=<nº de série>#cadastrar */
+function prefillCadastro(){
+  const p=new URLSearchParams(location.search);if(!p.has("cad"))return;
+  history.replaceState(null,"",location.pathname+"#cadastrar");
+  showTab("cadastrar");
+  const num=(p.get("num")||"").trim(),serie=(p.get("serie")||"").trim();
+  if(num){$("#lkNum").value=num;lookup()}
+  if(!$("#nDesc").value.trim())$("#nDesc").value=p.get("desc")||"";
+  if(!$("#nSap").value.trim())$("#nSap").value=p.get("sap")||"";
+  if(serie)$("#nObs").value="Série: "+serie;
+  toast(serie?`Cadastro da série ${serie}: escolha a origem${num?"":", o local e a caixa"} e clique em Cadastrar.`:"Confira os dados e clique em Cadastrar.");
+  setTimeout(()=>$("#nOrigem").focus(),50);
+}
+
 let userSet=false;
 async function setUser(session){
   if(userSet)return;userSet=true;
@@ -1069,7 +1087,7 @@ function clearUser(){userSet=false;myId=null;canWrite=false;$("#userbox").hidden
   else if(/error_description=/.test(location.hash)){history.replaceState(null,"",location.pathname);showLogin("O link expirou ou já foi usado. Peça um novo.")}
   sb.auth.onAuthStateChange((ev,s)=>{if(s&&ev==="SIGNED_IN")setUser(s);if(ev==="SIGNED_OUT")clearUser()});
   setSync("","Carregando…");
-  try{await loadAll();setSync("on","Sincronizado");live()}
+  try{await loadAll();setSync("on","Sincronizado");live();prefillCadastro()}
   catch(err){setSync("err","Erro ao carregar");console.error(err);
     const msg=String(err&&err.message||err||"");
     toast(/permission denied/i.test(msg)?"O banco recusou a leitura. Rode o arquivo acesso-publico.sql no Supabase.":"Não foi possível carregar o inventário: "+msg,true)}
