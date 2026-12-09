@@ -183,7 +183,11 @@ dt{color:var(--muted);font-size:13px} dd{margin:0;min-width:0;overflow-wrap:anyw
 .cf-no{color:var(--bad);font-weight:600}
 .cf-mono{font-family:var(--f-mono)}
 .cf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
-.cf-kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cf-kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:block;width:100%}
+.cf-kpi:hover{border-color:var(--accent)} .cf-kpi:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cf-kpi[aria-pressed=true]{border:2px solid var(--accent);background:var(--accent-soft);padding:9px 11px}
+.cf-kpi small{display:block;font-size:12px;color:var(--accent);margin-top:4px;font-weight:600}
+.cf-mostra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px;font-weight:600}
 .cf-kpi b{display:block;font-size:24px;font-variant-numeric:tabular-nums} .cf-kpi span{font-size:13px;color:var(--muted)}
 .cf-bar{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:6px} .cf-bar i{display:block;height:100%;background:var(--ok)}
 .cf-sub{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:10px}
@@ -376,6 +380,7 @@ dt{color:var(--muted);font-size:13px} dd{margin:0;min-width:0;overflow-wrap:anyw
         <button type="button" role="tab" data-cft="falta" aria-selected="false">Faltam conferir (SAP)</button>
         <button type="button" role="tab" data-cft="fora" aria-selected="false">Fora do SAP</button>
       </div>
+      <div class="cf-mostra" id="cfMostra"></div>
       <div class="tablebox" id="cfLista"></div>
       <div class="actions"><button class="btn" id="cfExp" type="button">Exportar para Excel (CSV)</button></div>
     </div>
@@ -1202,15 +1207,20 @@ function cfRender(){
   const comInv=cfLeit.map(r=>({r,inv:cfInvFind(r.serie)}));
   const bate=comInv.filter(x=>x.r.sap_ids.length&&x.inv.length).length,soSap=comInv.filter(x=>x.r.sap_ids.length&&!x.inv.length).length;
   const fora=comInv.filter(x=>!x.r.sap_ids.length),pct=Math.round(conf.size/cfSap.length*100);
-  $("#cfKpis").innerHTML=`<div class="cf-kpi"><b>${conf.size} / ${cfSap.length}</b><span>séries do SAP conferidas</span><div class="cf-bar"><i style="width:${pct}%"></i></div></div>
-    <div class="cf-kpi"><b>${bate}</b><span>batem com o inventário</span></div><div class="cf-kpi"><b>${soSap}</b><span>no SAP, mas não no portal</span></div>
-    <div class="cf-kpi"><b>${fora.length}</b><span>fora da lista do SAP</span></div><div class="cf-kpi"><b>${cfSap.length-conf.size}</b><span>faltam conferir</span></div>`;
-  document.querySelectorAll("[data-cft]").forEach(b=>{b.setAttribute("aria-selected",b.dataset.cft===cfTab);
+  const kpi=(t,num,lbl,extra)=>`<button type="button" class="cf-kpi" data-cfk="${t}" aria-pressed="${cfTab===t}"><b>${num}</b><span>${lbl}</span>${extra||""}<small>${cfTab===t?"Mostrando abaixo":"Ver séries ›"}</small></button>`;
+  $("#cfKpis").innerHTML=kpi("sapconf",`${conf.size} / ${cfSap.length}`,"séries do SAP conferidas",`<div class="cf-bar"><i style="width:${pct}%"></i></div>`)
+    +kpi("bate",bate,"batem com o inventário")+kpi("sosap",soSap,"no SAP, mas não no portal")
+    +kpi("fora",fora.length,"fora da lista do SAP")+kpi("falta",cfSap.length-conf.size,"faltam conferir");
+  const KT={sapconf:"Séries do SAP já conferidas",bate:"Batem: estão no SAP e no inventário",sosap:"Estão no SAP, mas não no portal",fora:"Fora da lista do SAP",falta:"Séries do SAP que faltam conferir",conf:"Todas as séries conferidas"};
+  $("#cfMostra").innerHTML=`<span>${KT[cfTab]}</span>${cfTab!=="conf"?`<button class="cf-link" type="button" data-cft="conf">Ver todas as conferidas</button>`:""}`;
+  document.querySelectorAll(".cf-sub [data-cft]").forEach(b=>{b.setAttribute("aria-selected",b.dataset.cft===cfTab);
     const n=b.dataset.cft==="conf"?cfLeit.length:b.dataset.cft==="falta"?cfSap.length-conf.size:fora.length;b.textContent=b.textContent.replace(/ \(\d+\)$/,"")+` (${n})`});
   const L=$("#cfLista");
   if(cfTab!=="falta"){
-    const rows=cfTab==="conf"?comInv:fora;
-    if(!rows.length){L.innerHTML=`<div class="empty">${cfTab==="conf"?"Nenhuma série conferida ainda. Digite a primeira lá em cima.":"Nenhuma série fora da lista do SAP."}</div>`;return}
+    const F={conf:()=>true,fora:x=>!x.r.sap_ids.length,sapconf:x=>x.r.sap_ids.length,bate:x=>x.r.sap_ids.length&&x.inv.length,sosap:x=>x.r.sap_ids.length&&!x.inv.length};
+    const rows=comInv.filter(F[cfTab]||F.conf);
+    const VAZIO={conf:"Nenhuma série conferida ainda. Digite a primeira lá em cima.",fora:"Nenhuma série fora da lista do SAP.",sapconf:"Nenhuma série do SAP conferida ainda.",bate:"Nenhuma série bateu com o inventário ainda.",sosap:"Nenhuma série do SAP ficou sem cadastro no portal."};
+    if(!rows.length){L.innerHTML=`<div class="empty">${VAZIO[cfTab]||VAZIO.conf}</div>`;if(cfMostra){const r=cfLeit.find(x=>x.id===cfMostra.id);if(r)cfShow(r,cfMostra.rep)}return}
     L.innerHTML=`<table><thead><tr><th>Série</th><th>Descrição do item</th><th>Situação</th><th>SAP</th><th>Inventário</th><th>Quando</th><th></th></tr></thead><tbody>${rows.map(({r,inv})=>{const [t,c]=cfSit(r.sap_ids.length,inv.length);
       return `<tr><td class="cf-mono">${esc(r.serie)}</td><td>${cfDescInput(r,inv)}</td><td><span class="cf-tag ${c}">${t}</span></td>
       <td>${r.sap_ids.map(i=>{const s=cfById(i);return s?`<span class="cf-mono">${esc(s.cod)}</span> ${esc(s.descr.slice(0,50))}`:""}).join("<br>")||"—"}</td>
@@ -1243,6 +1253,7 @@ $("#tab-conferencia").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.targe
   if(e.key==="Escape"&&e.target.matches("[data-cfdesc]")){const r=cfLeit.find(x=>x.id===+e.target.dataset.cfdesc);e.target.value=r&&r.descricao||"";$("#cfQ").focus()}});
 $("#tab-conferencia").addEventListener("click",async e=>{
   const t=e.target.closest("[data-cft]");if(t){cfTab=t.dataset.cft;cfRender();return}
+  const k=e.target.closest("[data-cfk]");if(k){cfTab=cfTab===k.dataset.cfk?"conf":k.dataset.cfk;cfRender();if(cfTab!=="conf")$("#cfMostra").scrollIntoView({behavior:"smooth",block:"start"});return}
   const d=e.target.closest("[data-cfdel]");
   if(d){const id=+d.dataset.cfdel;const r=await sb.from("conf_leituras").delete().eq("id",id);if(r.error){toast(errMsg(sbErr(r.error)),true);return}
     cfLeit=cfLeit.filter(x=>x.id!==id);cfRender();$("#cfQ").focus();return}
