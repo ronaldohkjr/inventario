@@ -168,6 +168,31 @@ dt{color:var(--muted);font-size:13px} dd{margin:0;min-width:0;overflow-wrap:anyw
 .person .tablebox{border:0;border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r)}
 .banner{background:var(--warn-soft);color:var(--fg);border:1px solid var(--warn);border-radius:var(--r);padding:10px 14px;margin-bottom:14px}
 @media (prefers-reduced-motion:no-preference){.drawer{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(24px);opacity:.6}}}
+
+/* ---- conferência de séries (temporária) ---- */
+.cf-scan{display:flex;gap:10px;flex-wrap:wrap}
+.cf-scan input{flex:1 1 260px;font:600 22px var(--f-mono);letter-spacing:.04em;text-transform:uppercase;padding:14px;border:2px solid var(--accent);border-radius:10px;background:var(--surface);color:var(--fg);min-width:0}
+.cf-st{font-size:13px;color:var(--muted);margin:8px 0 14px}
+.cf-res{border-radius:12px;padding:14px 16px;border:2px solid var(--line);display:grid;gap:10px;margin-bottom:14px}
+.cf-res.ok{background:var(--ok-soft);border-color:var(--ok)} .cf-res.warn{background:var(--warn-soft);border-color:var(--warn)} .cf-res.bad{background:var(--bad-soft);border-color:var(--bad)}
+.cf-res h3{margin:0;font-size:19px}
+.cf-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:700px){.cf-cols{grid-template-columns:minmax(0,1fr)}}
+.cf-box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cf-box h4{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.cf-no{color:var(--bad);font-weight:600}
+.cf-mono{font-family:var(--f-mono)}
+.cf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.cf-kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cf-kpi b{display:block;font-size:24px;font-variant-numeric:tabular-nums} .cf-kpi span{font-size:13px;color:var(--muted)}
+.cf-bar{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:6px} .cf-bar i{display:block;height:100%;background:var(--ok)}
+.cf-sub{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:10px}
+.cf-sub button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 10px;color:var(--muted);font:600 14px inherit;font-family:inherit;cursor:pointer}
+.cf-sub button[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
+.cf-tag{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:1px 9px;white-space:nowrap}
+.cf-tag.ok{background:var(--ok-soft);color:var(--ok)} .cf-tag.warn{background:var(--warn-soft);color:var(--warn)} .cf-tag.bad{background:var(--bad-soft);color:var(--bad)}
+.cf-link{border:0;background:none;color:var(--accent);padding:4px 6px;text-decoration:underline;cursor:pointer;font:inherit}
+@media (prefers-reduced-motion:no-preference){.cf-res.flash{animation:cffl .35s ease-out}@keyframes cffl{from{transform:scale(.98);opacity:.4}}}
 </style>
 </head>
 <body>
@@ -188,6 +213,7 @@ dt{color:var(--muted);font-size:13px} dd{margin:0;min-width:0;overflow-wrap:anyw
       <button role="tab" data-tab="contagem" aria-selected="false">Contagem</button>
       <button role="tab" data-tab="baixas" aria-selected="false">Baixas</button>
       <button role="tab" data-tab="historico" aria-selected="false">Histórico</button>
+      <button role="tab" data-tab="conferencia" aria-selected="false">Conferência SAP</button>
     </nav>
   </div>
 </header>
@@ -328,6 +354,29 @@ dt{color:var(--muted);font-size:13px} dd{margin:0;min-width:0;overflow-wrap:anyw
       <tbody id="hist2"><tr><td colspan="6" class="empty">Carregando histórico…</td></tr></tbody>
     </table></div>
   </section>
+
+  <!-- CONFERÊNCIA DE SÉRIES (temporária) -->
+  <section id="tab-conferencia" hidden>
+    <h2>Conferência de números de série</h2>
+    <p class="lead">SAP depósito 50 (Suporte Técnico) × inventário do portal. Digite ou bipe a série e aperte Enter. A conferência fica salva no banco e aparece para todos os responsáveis.</p>
+    <div id="cfGate" class="panel"><p class="lead" style="margin:0">A lista de séries do SAP só aparece para os responsáveis do inventário. Clique em <b>Entrar para editar</b> com um e-mail autorizado.</p></div>
+    <div id="cfBody" hidden>
+      <form class="cf-scan" id="cfForm" autocomplete="off">
+        <input id="cfQ" placeholder="Número de série" spellcheck="false" aria-label="Número de série">
+        <button class="btn primary" type="submit">Conferir</button>
+      </form>
+      <div class="cf-st" id="cfSt">Carregando…</div>
+      <div id="cfRes" aria-live="polite"></div>
+      <div class="cf-kpis" id="cfKpis"></div>
+      <div class="cf-sub" role="tablist">
+        <button type="button" role="tab" data-cft="conf" aria-selected="true">Conferidos</button>
+        <button type="button" role="tab" data-cft="falta" aria-selected="false">Faltam conferir (SAP)</button>
+        <button type="button" role="tab" data-cft="fora" aria-selected="false">Fora do SAP</button>
+      </div>
+      <div class="tablebox" id="cfLista"></div>
+      <div class="actions"><button class="btn" id="cfExp" type="button">Exportar para Excel (CSV)</button></div>
+    </div>
+  </section>
 </main>
 
 <datalist id="tiposList"></datalist>
@@ -348,7 +397,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const norm=s=>String(s??"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const fmtDate=s=>{if(!s)return "—";const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);return m?`${m[3]}/${m[2]}/${m[1]}`:esc(s)};
-const TABS=["buscar","cadastrar","emprestimos","contagem","baixas","historico"];
+const TABS=["buscar","cadastrar","emprestimos","contagem","baixas","historico","conferencia"];
 const ORIGENS=["Devolução","Retorno de cliente","Solicitado ao estoque","Sobra de instalação"];
 const MOTIVOS=["Ficou no cliente","Defeito / descartado","Perdido / não localizado","Cedido a outro setor","Outro"];
 const keyOf=code=>code.replace(/[^A-Za-z0-9]/g,"_")||("SC"+Date.now().toString(36));
@@ -377,6 +426,7 @@ function showTab(name){
   TABS.forEach(t=>$("#tab-"+t).hidden=t!==name);
   if(location.hash.slice(1)!==name)history.replaceState(null,"","#"+name);
   render();
+  if(name==="conferencia"&&cfOk)setTimeout(()=>$("#cfQ").focus(),30);
 }
 $("#tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)showTab(b.dataset.tab)});
 
@@ -425,6 +475,7 @@ function render(){
   if(!$("#tab-contagem").hidden)renderContagem();
   if(!$("#tab-baixas").hidden)renderBaixas();
   if(!$("#tab-historico").hidden)renderHist();
+  if(!$("#tab-conferencia").hidden)cfRender();
 }
 function renderBusca(){
   const q=norm($("#q").value.trim()),loc=$("#fLocal").value,st=$("#fStatus").value;
@@ -1027,10 +1078,11 @@ function live(){
   channel=sb.channel("inventario")
     .on("postgres_changes",{event:"*",schema:"public",table:"itens"},p=>{if(p.eventType==="DELETE"){Object.values(secoes).forEach(s=>delete s.itens[p.old.id])}else applyItemRow(p.new);afterItems()})
     .on("postgres_changes",{event:"*",schema:"public",table:"emprestimos"},p=>{if(p.new&&p.new.id){upsertEmp(p.new);afterEmp()}})
+    .on("postgres_changes",{event:"*",schema:"public",table:"conf_leituras"},p=>{if(p.eventType==="DELETE")cfLeit=cfLeit.filter(x=>x.id!==p.old.id);else if(p.new&&!cfLeit.some(x=>x.id===p.new.id))cfLeit.unshift(p.new);if(!$("#tab-conferencia").hidden)cfRender()})
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"historico"},p=>{if(p.new&&!historico.some(h=>h.id===p.new.id)){historico.unshift(p.new);if(!$("#tab-historico").hidden)renderHist()}})
     .subscribe(st=>{if(st==="SUBSCRIBED")setSync("on","Sincronizado ao vivo");else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT")setSync("on","Sincronizado (recarregue para ver mudanças de outros)")});
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&loaded)loadAll().catch(()=>{})});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&loaded){loadAll().catch(()=>{});if(myId)cfLoad()}});
 
 /* ---------- login (só para editar; consulta é aberta) ---------- */
 canWrite=false;
@@ -1056,15 +1108,127 @@ $("#sair").addEventListener("click",async()=>{await sb.auth.signOut();location.h
 function prefillCadastro(){
   const p=new URLSearchParams(location.search);if(!p.has("cad"))return;
   history.replaceState(null,"",location.pathname+"#cadastrar");
+  fillCadastro({num:p.get("num"),desc:p.get("desc"),sap:p.get("sap"),serie:p.get("serie")});
+}
+function fillCadastro(o){
   showTab("cadastrar");
-  const num=(p.get("num")||"").trim(),serie=(p.get("serie")||"").trim();
-  if(num){$("#lkNum").value=num;lookup()}
-  if(!$("#nDesc").value.trim())$("#nDesc").value=p.get("desc")||"";
-  if(!$("#nSap").value.trim())$("#nSap").value=p.get("sap")||"";
+  const num=(o.num||"").trim(),serie=(o.serie||"").trim();
+  $("#lkNum").value=num;if(num)lookup();
+  if(!$("#nDesc").value.trim())$("#nDesc").value=o.desc||"";
+  if(!$("#nSap").value.trim())$("#nSap").value=o.sap||"";
   if(serie)$("#nObs").value="Série: "+serie;
   toast(serie?`Cadastro da série ${serie}: escolha a origem${num?"":", o local e a caixa"} e clique em Cadastrar.`:"Confira os dados e clique em Cadastrar.");
   setTimeout(()=>$("#nOrigem").focus(),50);
 }
+
+/* ---------- conferência de séries SAP × portal (temporária) ---------- */
+let cfSap=[],cfLeit=[],cfOk=false,cfTab="conf",cfMostra=null,cfPrepFor=null,cfInv=[];
+const cfCanon=s=>{s=String(s??"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(/^5\d*\d{2}V/.test(s))s="S"+s.slice(1);return s.replace(/0+/g,"0")};
+const cfAlnum=s=>String(s??"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+const cfIsNum=s=>/^\d+$/.test(s),cfNoZ=s=>s.replace(/^0+/,"");
+function cfSapFind(q){
+  const qq=cfAlnum(q);if(!qq)return [];
+  return cfSap.filter(s=>[s.serie,s.fab].some(v=>{if(!v)return false;const vv=cfAlnum(v);
+    if(cfIsNum(qq)&&cfIsNum(vv))return cfNoZ(qq)===cfNoZ(vv)&&cfNoZ(qq).length>=3;return cfCanon(vv)===cfCanon(qq)})).map(s=>s.id);
+}
+function cfPrep(){
+  if(cfPrepFor===items)return;cfPrepFor=items;
+  cfInv=active().map(it=>{const num=new Set(),alfa=new Set(),f=[it.numItem,it.obs,it.descricao,it.descricaoSap,it.tipo];
+    for(const tok of f.join(" ").toUpperCase().match(/[A-Z0-9]+/g)||[]){
+      if(cfIsNum(tok))num.add(cfNoZ(tok));else if(tok.length>=6)alfa.add(cfCanon(tok));
+      const m=tok.match(/^ANC\d{2}V?\d?D?(\d{4,})$/);if(m)num.add(cfNoZ(m[1]))}
+    return{it,num,alfa,blob:cfCanon(f.join(" "))}});
+}
+function cfInvFind(q){
+  cfPrep();const qq=cfAlnum(q);if(!qq)return [];
+  if(cfIsNum(qq)){const k=cfNoZ(qq);return k.length>=4?cfInv.filter(x=>x.num.has(k)).map(x=>x.it):[]}
+  const c=cfCanon(qq);return cfInv.filter(x=>x.alfa.has(c)||(c.length>=8&&x.blob.includes(c))).map(x=>x.it);
+}
+const cfById=id=>cfSap.find(s=>s.id===id);
+const cfLocal=it=>(secoes[it.sec]?secoes[it.sec].nome:"")+(it.caixa?" · Caixa "+it.caixa:"");
+const cfQuando=t=>new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+function cfSit(sapN,invN){if(sapN&&invN)return["Bate: SAP e inventário","ok"];if(sapN)return["Só no SAP","warn"];if(invN)return["Só no inventário","warn"];return["Não achado em nenhum","bad"]}
+const cfBtnCad=(serie,sapId,big)=>canWrite?`<button class="btn ${big?"primary":"sm"}" type="button" data-cfcad="${esc(serie)}" data-cfsap="${sapId??""}">Cadastrar no portal</button>`:"";
+async function cfLoad(){
+  if(!myId){cfOk=false;cfRender();return}
+  const [a,b]=await Promise.all([sb.from("conf_sap").select("*").order("id"),sb.from("conf_leituras").select("*").order("quando",{ascending:false})]);
+  if(a.error||b.error){cfOk=false;$("#cfSt").textContent="Não foi possível carregar a conferência: "+((a.error||b.error).message||"");cfRender();return}
+  cfSap=a.data;cfLeit=b.data;cfOk=cfSap.length>0;cfRender();
+}
+async function cfConferir(q){
+  q=q.trim();if(!q)return;
+  const sap=cfSapFind(q),key=cfCanon(q);
+  const ja=cfLeit.find(r=>cfCanon(r.serie)===key||(sap.length&&r.sap_ids.some(i=>sap.includes(i))));
+  if(ja){cfShow(ja,true);return}
+  const r=await sb.from("conf_leituras").insert({serie:q.toUpperCase(),sap_ids:sap}).select().single();
+  if(r.error){toast(errMsg(sbErr(r.error)),true);return}
+  if(!cfLeit.some(x=>x.id===r.data.id))cfLeit.unshift(r.data);
+  cfShow(r.data,false);cfRender();
+}
+function cfShow(r,rep){
+  cfMostra={id:r.id,rep};
+  const inv=cfInvFind(r.serie),[txt,cls]=cfSit(r.sap_ids.length,inv.length);
+  const sapHtml=r.sap_ids.length?r.sap_ids.map(i=>{const s=cfById(i);return s?`<div><span class="cf-mono">${esc(s.cod)}</span> — ${esc(s.descr)}<br><small>Série <span class="cf-mono">${esc(s.serie)}</span>${s.fab?` · fabricante <span class="cf-mono">${esc(s.fab)}</span>`:""}</small></div>`:""}).join("")
+    :`<div class="cf-no">Não consta na lista de séries do SAP</div>`;
+  const invHtml=inv.length?inv.map(it=>`<div>${it.codigo?`<span class="code">${esc(it.codigo)}</span> `:""}${esc(it.descricaoSap||it.descricao)}<br><small>${esc(cfLocal(it))}${it.emprestimo&&it.emprestimo.pessoa?` · emprestado para <b>${esc(it.emprestimo.pessoa)}</b>`:""}${it.numItem?` · código <span class="cf-mono">${esc(it.numItem)}</span>`:""}</small></div>`).join("")
+    :`<div class="cf-no">Não encontrado no portal</div>${cfBtnCad(r.serie,r.sap_ids[0],true)}<div><small>${canWrite?"Abre o cadastro já preenchido. Depois de cadastrar, volte nesta aba: a conferência atualiza sozinha.":"Só quem tem permissão de edição pode cadastrar."}</small></div>`;
+  $("#cfRes").innerHTML=`<div class="cf-res ${rep?"warn":cls} flash">
+    <h3>${rep?`Já conferido em ${cfQuando(r.quando)}`:txt} — <span class="cf-mono">${esc(r.serie)}</span></h3>
+    <div class="cf-cols"><div class="cf-box"><h4>SAP</h4>${sapHtml}</div><div class="cf-box"><h4>Inventário (portal)</h4>${invHtml}</div></div>
+    ${rep?"":`<div><button class="cf-link" type="button" data-cfdel="${r.id}">Desfazer esta conferência</button></div>`}</div>`;
+}
+function cfRender(){
+  $("#cfGate").hidden=cfOk;$("#cfBody").hidden=!cfOk;
+  if(!cfOk)return;
+  $("#cfSt").textContent=`${active().length} itens no portal · ${cfSap.length} séries do SAP`;
+  const conf=new Set(cfLeit.flatMap(r=>r.sap_ids));
+  const comInv=cfLeit.map(r=>({r,inv:cfInvFind(r.serie)}));
+  const bate=comInv.filter(x=>x.r.sap_ids.length&&x.inv.length).length,soSap=comInv.filter(x=>x.r.sap_ids.length&&!x.inv.length).length;
+  const fora=comInv.filter(x=>!x.r.sap_ids.length),pct=Math.round(conf.size/cfSap.length*100);
+  $("#cfKpis").innerHTML=`<div class="cf-kpi"><b>${conf.size} / ${cfSap.length}</b><span>séries do SAP conferidas</span><div class="cf-bar"><i style="width:${pct}%"></i></div></div>
+    <div class="cf-kpi"><b>${bate}</b><span>batem com o inventário</span></div><div class="cf-kpi"><b>${soSap}</b><span>no SAP, mas não no portal</span></div>
+    <div class="cf-kpi"><b>${fora.length}</b><span>fora da lista do SAP</span></div><div class="cf-kpi"><b>${cfSap.length-conf.size}</b><span>faltam conferir</span></div>`;
+  document.querySelectorAll("[data-cft]").forEach(b=>{b.setAttribute("aria-selected",b.dataset.cft===cfTab);
+    const n=b.dataset.cft==="conf"?cfLeit.length:b.dataset.cft==="falta"?cfSap.length-conf.size:fora.length;b.textContent=b.textContent.replace(/ \(\d+\)$/,"")+` (${n})`});
+  const L=$("#cfLista");
+  if(cfTab!=="falta"){
+    const rows=cfTab==="conf"?comInv:fora;
+    if(!rows.length){L.innerHTML=`<div class="empty">${cfTab==="conf"?"Nenhuma série conferida ainda. Digite a primeira lá em cima.":"Nenhuma série fora da lista do SAP."}</div>`;return}
+    L.innerHTML=`<table><thead><tr><th>Série</th><th>Situação</th><th>SAP</th><th>Inventário</th><th>Quando</th><th></th></tr></thead><tbody>${rows.map(({r,inv})=>{const [t,c]=cfSit(r.sap_ids.length,inv.length);
+      return `<tr><td class="cf-mono">${esc(r.serie)}</td><td><span class="cf-tag ${c}">${t}</span></td>
+      <td>${r.sap_ids.map(i=>{const s=cfById(i);return s?`<span class="cf-mono">${esc(s.cod)}</span> ${esc(s.descr.slice(0,50))}`:""}).join("<br>")||"—"}</td>
+      <td>${inv.map(it=>`${it.codigo?`<span class="code">${esc(it.codigo)}</span> `:""}${esc(cfLocal(it))}${it.emprestimo&&it.emprestimo.pessoa?" → "+esc(it.emprestimo.pessoa):""}`).join("<br>")||cfBtnCad(r.serie,r.sap_ids[0])||"—"}</td>
+      <td>${cfQuando(r.quando)}</td><td><button class="cf-link" type="button" data-cfdel="${r.id}">Desfazer</button></td></tr>`}).join("")}</tbody></table>`;
+  }else{
+    const rows=cfSap.filter(s=>!conf.has(s.id));
+    if(!rows.length){L.innerHTML=`<div class="empty">Todas as séries do SAP foram conferidas.</div>`;return}
+    L.innerHTML=`<table><thead><tr><th>Série</th><th>Série fabricante</th><th>Código SAP</th><th>Descrição</th><th>No portal</th></tr></thead><tbody>${rows.map(s=>{const inv=cfInvFind(s.serie||s.fab);
+      return `<tr><td class="cf-mono">${esc(s.serie)}</td><td class="cf-mono">${esc(s.fab)}</td><td class="cf-mono">${esc(s.cod)}</td><td>${esc(s.descr)}</td>
+      <td>${inv.length?inv.map(it=>`${it.codigo?`<span class="code">${esc(it.codigo)}</span> `:""}${esc(cfLocal(it))}`).join("<br>"):`<span class="cf-tag bad">não cadastrado</span><br>${cfBtnCad(s.serie||s.fab,s.id)}`}</td></tr>`}).join("")}</tbody></table>`;
+  }
+  if(cfMostra){const r=cfLeit.find(x=>x.id===cfMostra.id);if(r)cfShow(r,cfMostra.rep);else{$("#cfRes").innerHTML="";cfMostra=null}}
+}
+function cfExport(){
+  const byS=new Map();cfLeit.forEach(r=>r.sap_ids.forEach(i=>byS.set(i,r)));
+  const invTxt=q=>cfInvFind(q).map(it=>[it.codigo,cfLocal(it),it.emprestimo&&it.emprestimo.pessoa].filter(Boolean).join(" · ")).join(" | ");
+  const L=[["Série","Série fabricante","Código SAP","Descrição SAP","Conferido","Quando","Situação","No inventário (etiqueta · local · pessoa)"]];
+  cfSap.forEach(s=>{const r=byS.get(s.id),inv=r?cfInvFind(r.serie):[];
+    L.push([s.serie,s.fab,s.cod,s.descr,r?"Sim":"Não",r?new Date(r.quando).toLocaleString("pt-BR"):"",r?cfSit(1,inv.length)[0]:"Não conferido",r?invTxt(r.serie):""])});
+  cfLeit.filter(r=>!r.sap_ids.length).forEach(r=>L.push([r.serie,"","","","Sim",new Date(r.quando).toLocaleString("pt-BR"),cfSit(0,cfInvFind(r.serie).length)[0],invTxt(r.serie)]));
+  const csv="﻿"+L.map(l=>l.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.download=`conferencia-series-${today()}.csv`;a.click();URL.revokeObjectURL(a.href);
+}
+$("#cfForm").addEventListener("submit",e=>{e.preventDefault();const v=$("#cfQ").value;$("#cfQ").value="";cfConferir(v);$("#cfQ").focus()});
+$("#cfExp").addEventListener("click",cfExport);
+$("#tab-conferencia").addEventListener("click",async e=>{
+  const t=e.target.closest("[data-cft]");if(t){cfTab=t.dataset.cft;cfRender();return}
+  const d=e.target.closest("[data-cfdel]");
+  if(d){const id=+d.dataset.cfdel;const r=await sb.from("conf_leituras").delete().eq("id",id);if(r.error){toast(errMsg(sbErr(r.error)),true);return}
+    cfLeit=cfLeit.filter(x=>x.id!==id);cfRender();$("#cfQ").focus();return}
+  const c=e.target.closest("[data-cfcad]");
+  if(c){const s=c.dataset.cfsap!==""?cfById(+c.dataset.cfsap):null;fillCadastro({serie:c.dataset.cfcad,num:s?s.cod:"",desc:s?s.descr:"",sap:s?s.descr:""})}
+});
 
 let userSet=false;
 async function setUser(session){
@@ -1074,10 +1238,11 @@ async function setUser(session){
   if(/access_token|error_description/.test(location.hash))history.replaceState(null,"",location.pathname+location.search);
   const w=await sb.rpc("eh_membro",{editar:true});
   canWrite=!w.error&&!!w.data;
+  cfLoad();
   setBanner(canWrite?"":`O e-mail ${session.user.email} não tem permissão de edição. Você continua podendo consultar, emprestar e devolver. Peça ao responsável para incluir este e-mail.`);
   refreshPerms();
 }
-function clearUser(){userSet=false;myId=null;canWrite=false;$("#userbox").hidden=true;$("#entrar").hidden=false;setBanner(READONLY_MSG);refreshPerms()}
+function clearUser(){userSet=false;myId=null;canWrite=false;cfOk=false;$("#userbox").hidden=true;$("#entrar").hidden=false;setBanner(READONLY_MSG);refreshPerms()}
 
 (async function start(){
   setBanner(READONLY_MSG);
