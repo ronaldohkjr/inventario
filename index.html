@@ -191,6 +191,9 @@ dt{color:var(--muted);font-size:13px} dd{margin:0;min-width:0;overflow-wrap:anyw
 .cf-sub button[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
 .cf-tag{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:1px 9px;white-space:nowrap}
 .cf-tag.ok{background:var(--ok-soft);color:var(--ok)} .cf-tag.warn{background:var(--warn-soft);color:var(--warn)} .cf-tag.bad{background:var(--bad-soft);color:var(--bad)}
+.cf-desc{width:100%;min-width:180px;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg)}
+.cf-desc:focus-visible{outline:2px solid var(--accent);border-color:var(--accent)}
+.cf-desc.salvo{border-color:var(--ok)}
 .cf-link{border:0;background:none;color:var(--accent);padding:4px 6px;text-decoration:underline;cursor:pointer;font:inherit}
 @media (prefers-reduced-motion:no-preference){.cf-res.flash{animation:cffl .35s ease-out}@keyframes cffl{from{transform:scale(.98);opacity:.4}}}
 </style>
@@ -1078,7 +1081,7 @@ function live(){
   channel=sb.channel("inventario")
     .on("postgres_changes",{event:"*",schema:"public",table:"itens"},p=>{if(p.eventType==="DELETE"){Object.values(secoes).forEach(s=>delete s.itens[p.old.id])}else applyItemRow(p.new);afterItems()})
     .on("postgres_changes",{event:"*",schema:"public",table:"emprestimos"},p=>{if(p.new&&p.new.id){upsertEmp(p.new);afterEmp()}})
-    .on("postgres_changes",{event:"*",schema:"public",table:"conf_leituras"},p=>{if(p.eventType==="DELETE")cfLeit=cfLeit.filter(x=>x.id!==p.old.id);else if(p.new&&!cfLeit.some(x=>x.id===p.new.id))cfLeit.unshift(p.new);if(!$("#tab-conferencia").hidden)cfRender()})
+    .on("postgres_changes",{event:"*",schema:"public",table:"conf_leituras"},p=>{if(p.eventType==="DELETE")cfLeit=cfLeit.filter(x=>x.id!==p.old.id);else if(p.new){const i=cfLeit.findIndex(x=>x.id===p.new.id);if(i>=0)cfLeit[i]=p.new;else cfLeit.unshift(p.new)}if(!$("#tab-conferencia").hidden)cfRender()})
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"historico"},p=>{if(p.new&&!historico.some(h=>h.id===p.new.id)){historico.unshift(p.new);if(!$("#tab-historico").hidden)renderHist()}})
     .subscribe(st=>{if(st==="SUBSCRIBED")setSync("on","Sincronizado ao vivo");else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT")setSync("on","Sincronizado (recarregue para ver mudanças de outros)")});
 }
@@ -1122,7 +1125,7 @@ function fillCadastro(o){
 }
 
 /* ---------- conferência de séries SAP × portal (temporária) ---------- */
-let cfSap=[],cfLeit=[],cfOk=false,cfTab="conf",cfMostra=null,cfPrepFor=null,cfInv=[];
+let cfPend=false,cfSap=[],cfLeit=[],cfOk=false,cfTab="conf",cfMostra=null,cfPrepFor=null,cfInv=[];
 const cfCanon=s=>{s=String(s??"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(/^5\d*\d{2}V/.test(s))s="S"+s.slice(1);return s.replace(/0+/g,"0")};
 const cfAlnum=s=>String(s??"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 const cfIsNum=s=>/^\d+$/.test(s),cfNoZ=s=>s.replace(/^0+/,"");
@@ -1148,7 +1151,17 @@ const cfById=id=>cfSap.find(s=>s.id===id);
 const cfLocal=it=>(secoes[it.sec]?secoes[it.sec].nome:"")+(it.caixa?" · Caixa "+it.caixa:"");
 const cfQuando=t=>new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 function cfSit(sapN,invN){if(sapN&&invN)return["Bate: SAP e inventário","ok"];if(sapN)return["Só no SAP","warn"];if(invN)return["Só no inventário","warn"];return["Não achado em nenhum","bad"]}
-const cfBtnCad=(serie,sapId,big)=>canWrite?`<button class="btn ${big?"primary":"sm"}" type="button" data-cfcad="${esc(serie)}" data-cfsap="${sapId??""}">Cadastrar no portal</button>`:"";
+function cfSugestao(r,inv){const s=r.sap_ids.length?cfById(r.sap_ids[0]):null;return s?s.descr:inv&&inv.length?(inv[0].descricaoSap||inv[0].descricao):""}
+const cfDescInput=(r,inv)=>`<input class="cf-desc" data-cfdesc="${r.id}" value="${esc(r.descricao||"")}" placeholder="${esc(cfSugestao(r,inv)||"Qual é o item? (ex.: Agronave 7, ECU Isospread…)")}" aria-label="Descrição do item da série ${esc(r.serie)}" maxlength="200">`;
+async function cfSalvaDesc(el){
+  const id=+el.dataset.cfdesc,v=el.value.trim(),r=cfLeit.find(x=>x.id===id);
+  if(!r||(r.descricao||"")===v)return;
+  const res=await sb.from("conf_leituras").update({descricao:v}).eq("id",id).select().single();
+  if(res.error){toast(errMsg(sbErr(res.error)),true);return}
+  Object.assign(r,res.data);document.querySelectorAll(`[data-cfdesc="${id}"]`).forEach(x=>{if(x!==el)x.value=v});
+  el.classList.add("salvo");setTimeout(()=>el.classList.remove("salvo"),1200);toast("Descrição salva.");
+}
+const cfBtnCad=(serie,sapId,big,rid)=>canWrite?`<button class="btn ${big?"primary":"sm"}" type="button" data-cfcad="${esc(serie)}" data-cfsap="${sapId??""}" data-cfid="${rid??""}">Cadastrar no portal</button>`:"";
 async function cfLoad(){
   if(!myId){cfOk=false;cfRender();return}
   const [a,b]=await Promise.all([sb.from("conf_sap").select("*").order("id"),sb.from("conf_leituras").select("*").order("quando",{ascending:false})]);
@@ -1164,6 +1177,7 @@ async function cfConferir(q){
   if(r.error){toast(errMsg(sbErr(r.error)),true);return}
   if(!cfLeit.some(x=>x.id===r.data.id))cfLeit.unshift(r.data);
   cfShow(r.data,false);cfRender();
+  if(!sap.length&&!cfInvFind(q).length){const d=$("#cfRes [data-cfdesc]");if(d)d.focus()}
 }
 function cfShow(r,rep){
   cfMostra={id:r.id,rep};
@@ -1171,15 +1185,18 @@ function cfShow(r,rep){
   const sapHtml=r.sap_ids.length?r.sap_ids.map(i=>{const s=cfById(i);return s?`<div><span class="cf-mono">${esc(s.cod)}</span> — ${esc(s.descr)}<br><small>Série <span class="cf-mono">${esc(s.serie)}</span>${s.fab?` · fabricante <span class="cf-mono">${esc(s.fab)}</span>`:""}</small></div>`:""}).join("")
     :`<div class="cf-no">Não consta na lista de séries do SAP</div>`;
   const invHtml=inv.length?inv.map(it=>`<div>${it.codigo?`<span class="code">${esc(it.codigo)}</span> `:""}${esc(it.descricaoSap||it.descricao)}<br><small>${esc(cfLocal(it))}${it.emprestimo&&it.emprestimo.pessoa?` · emprestado para <b>${esc(it.emprestimo.pessoa)}</b>`:""}${it.numItem?` · código <span class="cf-mono">${esc(it.numItem)}</span>`:""}</small></div>`).join("")
-    :`<div class="cf-no">Não encontrado no portal</div>${cfBtnCad(r.serie,r.sap_ids[0],true)}<div><small>${canWrite?"Abre o cadastro já preenchido. Depois de cadastrar, volte nesta aba: a conferência atualiza sozinha.":"Só quem tem permissão de edição pode cadastrar."}</small></div>`;
+    :`<div class="cf-no">Não encontrado no portal</div>${cfBtnCad(r.serie,r.sap_ids[0],true,r.id)}<div><small>${canWrite?"Abre o cadastro já preenchido. Depois de cadastrar, volte nesta aba: a conferência atualiza sozinha.":"Só quem tem permissão de edição pode cadastrar."}</small></div>`;
   $("#cfRes").innerHTML=`<div class="cf-res ${rep?"warn":cls} flash">
     <h3>${rep?`Já conferido em ${cfQuando(r.quando)}`:txt} — <span class="cf-mono">${esc(r.serie)}</span></h3>
     <div class="cf-cols"><div class="cf-box"><h4>SAP</h4>${sapHtml}</div><div class="cf-box"><h4>Inventário (portal)</h4>${invHtml}</div></div>
+    <div class="cf-box"><h4>Descrição do item (o que é esta série)</h4>${cfDescInput(r,inv)}<small class="sub">Digite e aperte Enter para salvar. Se ficar em branco, vale a sugestão em cinza.</small></div>
     ${rep?"":`<div><button class="cf-link" type="button" data-cfdel="${r.id}">Desfazer esta conferência</button></div>`}</div>`;
 }
 function cfRender(){
   $("#cfGate").hidden=cfOk;$("#cfBody").hidden=!cfOk;
   if(!cfOk)return;
+  const ae=document.activeElement;if(ae&&ae.matches&&ae.matches("[data-cfdesc]")){cfPend=true;return}
+  cfPend=false;
   $("#cfSt").textContent=`${active().length} itens no portal · ${cfSap.length} séries do SAP`;
   const conf=new Set(cfLeit.flatMap(r=>r.sap_ids));
   const comInv=cfLeit.map(r=>({r,inv:cfInvFind(r.serie)}));
@@ -1194,10 +1211,10 @@ function cfRender(){
   if(cfTab!=="falta"){
     const rows=cfTab==="conf"?comInv:fora;
     if(!rows.length){L.innerHTML=`<div class="empty">${cfTab==="conf"?"Nenhuma série conferida ainda. Digite a primeira lá em cima.":"Nenhuma série fora da lista do SAP."}</div>`;return}
-    L.innerHTML=`<table><thead><tr><th>Série</th><th>Situação</th><th>SAP</th><th>Inventário</th><th>Quando</th><th></th></tr></thead><tbody>${rows.map(({r,inv})=>{const [t,c]=cfSit(r.sap_ids.length,inv.length);
-      return `<tr><td class="cf-mono">${esc(r.serie)}</td><td><span class="cf-tag ${c}">${t}</span></td>
+    L.innerHTML=`<table><thead><tr><th>Série</th><th>Descrição do item</th><th>Situação</th><th>SAP</th><th>Inventário</th><th>Quando</th><th></th></tr></thead><tbody>${rows.map(({r,inv})=>{const [t,c]=cfSit(r.sap_ids.length,inv.length);
+      return `<tr><td class="cf-mono">${esc(r.serie)}</td><td>${cfDescInput(r,inv)}</td><td><span class="cf-tag ${c}">${t}</span></td>
       <td>${r.sap_ids.map(i=>{const s=cfById(i);return s?`<span class="cf-mono">${esc(s.cod)}</span> ${esc(s.descr.slice(0,50))}`:""}).join("<br>")||"—"}</td>
-      <td>${inv.map(it=>`${it.codigo?`<span class="code">${esc(it.codigo)}</span> `:""}${esc(cfLocal(it))}${it.emprestimo&&it.emprestimo.pessoa?" → "+esc(it.emprestimo.pessoa):""}`).join("<br>")||cfBtnCad(r.serie,r.sap_ids[0])||"—"}</td>
+      <td>${inv.map(it=>`${it.codigo?`<span class="code">${esc(it.codigo)}</span> `:""}${esc(cfLocal(it))}${it.emprestimo&&it.emprestimo.pessoa?" → "+esc(it.emprestimo.pessoa):""}`).join("<br>")||cfBtnCad(r.serie,r.sap_ids[0],false,r.id)||"—"}</td>
       <td>${cfQuando(r.quando)}</td><td><button class="cf-link" type="button" data-cfdel="${r.id}">Desfazer</button></td></tr>`}).join("")}</tbody></table>`;
   }else{
     const rows=cfSap.filter(s=>!conf.has(s.id));
@@ -1211,23 +1228,27 @@ function cfRender(){
 function cfExport(){
   const byS=new Map();cfLeit.forEach(r=>r.sap_ids.forEach(i=>byS.set(i,r)));
   const invTxt=q=>cfInvFind(q).map(it=>[it.codigo,cfLocal(it),it.emprestimo&&it.emprestimo.pessoa].filter(Boolean).join(" · ")).join(" | ");
-  const L=[["Série","Série fabricante","Código SAP","Descrição SAP","Conferido","Quando","Situação","No inventário (etiqueta · local · pessoa)"]];
+  const L=[["Série","Série fabricante","Código SAP","Descrição SAP","Descrição informada","Conferido","Quando","Situação","No inventário (etiqueta · local · pessoa)"]];
   cfSap.forEach(s=>{const r=byS.get(s.id),inv=r?cfInvFind(r.serie):[];
-    L.push([s.serie,s.fab,s.cod,s.descr,r?"Sim":"Não",r?new Date(r.quando).toLocaleString("pt-BR"):"",r?cfSit(1,inv.length)[0]:"Não conferido",r?invTxt(r.serie):""])});
-  cfLeit.filter(r=>!r.sap_ids.length).forEach(r=>L.push([r.serie,"","","","Sim",new Date(r.quando).toLocaleString("pt-BR"),cfSit(0,cfInvFind(r.serie).length)[0],invTxt(r.serie)]));
+    L.push([s.serie,s.fab,s.cod,s.descr,r?r.descricao||"":"",r?"Sim":"Não",r?new Date(r.quando).toLocaleString("pt-BR"):"",r?cfSit(1,inv.length)[0]:"Não conferido",r?invTxt(r.serie):""])});
+  cfLeit.filter(r=>!r.sap_ids.length).forEach(r=>L.push([r.serie,"","","",r.descricao||"","Sim",new Date(r.quando).toLocaleString("pt-BR"),cfSit(0,cfInvFind(r.serie).length)[0],invTxt(r.serie)]));
   const csv="﻿"+L.map(l=>l.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   a.download=`conferencia-series-${today()}.csv`;a.click();URL.revokeObjectURL(a.href);
 }
 $("#cfForm").addEventListener("submit",e=>{e.preventDefault();const v=$("#cfQ").value;$("#cfQ").value="";cfConferir(v);$("#cfQ").focus()});
 $("#cfExp").addEventListener("click",cfExport);
+$("#tab-conferencia").addEventListener("focusout",async e=>{if(e.target.matches("[data-cfdesc]")){await cfSalvaDesc(e.target);if(cfPend)setTimeout(cfRender,0)}});
+$("#tab-conferencia").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("[data-cfdesc]")){e.preventDefault();$("#cfQ").focus()}
+  if(e.key==="Escape"&&e.target.matches("[data-cfdesc]")){const r=cfLeit.find(x=>x.id===+e.target.dataset.cfdesc);e.target.value=r&&r.descricao||"";$("#cfQ").focus()}});
 $("#tab-conferencia").addEventListener("click",async e=>{
   const t=e.target.closest("[data-cft]");if(t){cfTab=t.dataset.cft;cfRender();return}
   const d=e.target.closest("[data-cfdel]");
   if(d){const id=+d.dataset.cfdel;const r=await sb.from("conf_leituras").delete().eq("id",id);if(r.error){toast(errMsg(sbErr(r.error)),true);return}
     cfLeit=cfLeit.filter(x=>x.id!==id);cfRender();$("#cfQ").focus();return}
   const c=e.target.closest("[data-cfcad]");
-  if(c){const s=c.dataset.cfsap!==""?cfById(+c.dataset.cfsap):null;fillCadastro({serie:c.dataset.cfcad,num:s?s.cod:"",desc:s?s.descr:"",sap:s?s.descr:""})}
+  if(c){const s=c.dataset.cfsap!==""?cfById(+c.dataset.cfsap):null,lr=c.dataset.cfid?cfLeit.find(x=>x.id===+c.dataset.cfid):null,inf=lr&&lr.descricao||"";
+    fillCadastro({serie:c.dataset.cfcad,num:s?s.cod:"",desc:inf||(s?s.descr:""),sap:s?s.descr:""})}
 });
 
 let userSet=false;
