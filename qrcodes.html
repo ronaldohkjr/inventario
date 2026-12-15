@@ -21,13 +21,20 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 "IBM Plex Sans"
 .qr{width:72%;aspect-ratio:1}
 .qr img,.qr canvas{width:100%!important;height:auto!important}
 .steps{font-size:clamp(12px,3vw,15px);color:var(--fg);text-align:left;margin:0;padding-left:1.2em}
-.url{font-size:11px;color:var(--muted);word-break:break-all}
+.url{font-size:11px;color:var(--muted);word-break:break-all;text-decoration:underline}
+.url:hover{color:var(--accent)}
+a.qr{display:block;cursor:pointer;border-radius:4px}
+a.qr:focus-visible,.url:focus-visible,.abrir:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.abrir{display:inline-block;font-weight:600;font-size:15px;color:#fff;background:var(--accent);border-radius:8px;padding:9px 16px;text-decoration:none}
+.sheet.dev .abrir{background:var(--warn)}
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff}
   .bar{display:none}
   .sheets{display:block;padding:0}
   .sheet{width:210mm;height:297mm;aspect-ratio:auto;box-shadow:none;border-radius:0;page-break-after:always;padding:22mm 20mm;border-top-width:14mm}
+  .abrir{display:none}
+  .url{text-decoration:none}
   .sheet h2{font-size:44pt}.sheet .sub{font-size:16pt}.steps{font-size:14pt}.url{font-size:9pt}
 }
 </style>
@@ -38,23 +45,27 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 "IBM Plex Sans"
   <section class="sheet">
     <h2>Retirada<br>de item</h2>
     <div class="sub">Vai levar algo da sala? Aponte a câmera do celular.</div>
-    <div class="qr" id="qrRet"></div>
+    <a class="qr" id="qrRet" target="_blank" rel="noopener" title="Abrir a página de retirada"></a>
     <ol class="steps"><li>Seu nome e setor</li><li>Código da etiqueta do item</li><li>Registrar retirada</li></ol>
-    <div class="url" id="urlRet"></div>
+    <a class="abrir" id="abrirRet" target="_blank" rel="noopener">Abrir página de retirada ›</a>
+    <a class="url" id="urlRet" target="_blank" rel="noopener"></a>
   </section>
   <section class="sheet dev">
     <h2>Devolução<br>de item</h2>
     <div class="sub">Trouxe um item de volta? Aponte a câmera do celular.</div>
-    <div class="qr" id="qrDev"></div>
+    <a class="qr" id="qrDev" target="_blank" rel="noopener" title="Abrir a página de devolução"></a>
     <ol class="steps"><li>Escolha seu nome</li><li>Marque os itens que está devolvendo</li><li>Devolver</li></ol>
-    <div class="url" id="urlDev"></div>
+    <a class="abrir" id="abrirDev" target="_blank" rel="noopener">Abrir página de devolução ›</a>
+    <a class="url" id="urlDev" target="_blank" rel="noopener"></a>
   </section>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 (function(){
   const ret=new URL("retirada.html",location.href).href, dev=new URL("devolucao.html",location.href).href;
-  document.getElementById("urlRet").textContent=ret;document.getElementById("urlDev").textContent=dev;
+  const $=id=>document.getElementById(id);
+  [["urlRet",ret],["urlDev",dev]].forEach(([id,u])=>{$(id).textContent=u;$(id).href=u});
+  [["abrirRet",ret],["qrRet",ret],["abrirDev",dev],["qrDev",dev]].forEach(([id,u])=>$(id).href=u);
   const opt=t=>({text:t,width:600,height:600,colorDark:"#000000",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
   new QRCode(document.getElementById("qrRet"),opt(ret));
   new QRCode(document.getElementById("qrDev"),opt(dev));
