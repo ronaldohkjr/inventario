@@ -946,37 +946,37 @@ const nomeArq=n=>norm(n).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"pesso
 const XL={head:{type:"pattern",pattern:"solid",fgColor:{argb:"FF0D6B73"}},fill:{type:"pattern",pattern:"solid",fgColor:{argb:"FFFFF8DC"}},
   borda:{top:{style:"thin",color:{argb:"FFD4DBDF"}},bottom:{style:"thin",color:{argb:"FFD4DBDF"}},left:{style:"thin",color:{argb:"FFD4DBDF"}},right:{style:"thin",color:{argb:"FFD4DBDF"}}}};
 function emprestadosPorPessoa(){
+  // cada linha: [id, pessoa, código, item]; id = id do item no portal, ou "emp:<id>" para retirada avulsa
   const by={};
-  active().filter(i=>i.emprestimo).forEach(i=>{const p=i.emprestimo.pessoa||"(sem nome)";(by[p]=by[p]||[]).push([i.codigo||"sem código",i.descricao||i.descricaoSap||""])});
-  emprestimos.filter(e=>!e.itemKey&&!e.devolucao).forEach(e=>{const p=e.pessoa||"(sem nome)";(by[p]=by[p]||[]).push(["sem cadastro",e.descricao||""])});
-  Object.values(by).forEach(l=>l.sort((x,y)=>cmpCode(x[0],y[0])||x[1].localeCompare(y[1],"pt-BR")));
+  active().filter(i=>i.emprestimo).forEach(i=>{const p=i.emprestimo.pessoa||"(sem nome)";(by[p]=by[p]||[]).push([String(i.key),p,i.codigo||"sem código",i.descricao||i.descricaoSap||""])});
+  emprestimos.filter(e=>!e.itemKey&&!e.devolucao).forEach(e=>{const p=e.pessoa||"(sem nome)";(by[p]=by[p]||[]).push(["emp:"+e.id,p,"sem cadastro",e.descricao||""])});
+  Object.values(by).forEach(l=>l.sort((x,y)=>cmpCode(x[2],y[2])||x[3].localeCompare(y[3],"pt-BR")));
   return by;
 }
+/* Formato pronto para importar: em toda aba de pessoa a linha 1 é o cabeçalho e os dados começam na linha 2,
+   sempre com as mesmas colunas (ID e Pessoa ficam ocultas). Totais ficam só na aba Resumo. */
+const CHK_HEAD=["ID","Pessoa","Código","Item","Tem o item?","Observação"];
 function abaChecklist(wb,nome,pessoa,itens){
-  const ws=wb.addWorksheet(nome,{views:[{state:"frozen",ySplit:4}],
-    pageSetup:{paperSize:9,orientation:"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:"4:4",margins:{left:.5,right:.5,top:.6,bottom:.6,header:.3,footer:.3}},
-    headerFooter:{oddFooter:"&L"+pessoa.replace(/&/g,"&&")+"&RPágina &P de &N"}});
-  ws.columns=[{key:"c",width:14},{key:"i",width:58},{key:"t",width:14}];
-  ws.mergeCells("A1:C1");ws.getCell("A1").value="Checklist de empréstimos — "+pessoa;ws.getCell("A1").font={bold:true,size:14};
-  ws.mergeCells("A2:C2");ws.getCell("A2").value=`Gerado em ${fmtDate(today())} · ${itens.length} ${itens.length===1?"item":"itens"} · Marque na coluna "Tem o item?" Sim ou Não.`;ws.getCell("A2").font={color:{argb:"FF5B6873"},size:10};
-  const h=ws.getRow(4);h.values=["Código","Item","Tem o item?"];
-  h.eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill=XL.head;c.border=XL.borda;c.alignment={vertical:"middle"}});h.height=20;
-  itens.forEach(([cod,item],k)=>{const r=ws.getRow(5+k);r.values=[cod,item,null];
-    r.getCell(1).font={name:"Consolas",size:11};r.getCell(2).alignment={wrapText:true,vertical:"top"};
-    const t=r.getCell(3);t.fill=XL.fill;t.alignment={horizontal:"center"};
+  const tit=("Checklist de empréstimos — "+pessoa+" — "+fmtDate(today())).replace(/&/g,"&&");
+  const ws=wb.addWorksheet(nome,{views:[{state:"frozen",ySplit:1,xSplit:0}],
+    pageSetup:{paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:"1:1",margins:{left:.4,right:.4,top:.7,bottom:.6,header:.3,footer:.3}},
+    headerFooter:{oddHeader:"&L&B"+tit,oddFooter:"&R"+"Página &P de &N"}});
+  ws.columns=[{key:"id",width:10,hidden:true},{key:"p",width:16,hidden:true},{key:"c",width:13},{key:"i",width:52},{key:"t",width:13},{key:"o",width:42}];
+  const h=ws.getRow(1);h.values=CHK_HEAD;h.height=20;
+  h.eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill=XL.head;c.border=XL.borda;c.alignment={vertical:"middle"}});
+  itens.forEach((row,k)=>{const r=ws.getRow(2+k);r.values=[...row,null,null];
+    r.getCell(3).font={name:"Consolas",size:11};r.getCell(4).alignment={wrapText:true,vertical:"top"};
+    const t=r.getCell(5);t.fill=XL.fill;t.alignment={horizontal:"center",vertical:"top"};
+    const o=r.getCell(6);o.fill=XL.fill;o.alignment={wrapText:true,vertical:"top"};
     r.eachCell({includeEmpty:true},c=>c.border=XL.borda)});
-  const fim=4+Math.max(itens.length,1),fx=`C5:C${fim}`;
+  const fim=1+Math.max(itens.length,1),fx=`E2:E${fim}`;
   if(itens.length){
     ws.dataValidations.add(fx,{type:"list",allowBlank:true,formulae:['"Sim,Não"'],showErrorMessage:true,errorStyle:"stop",errorTitle:"Tem o item?",error:"Escolha Sim ou Não."});
-    ws.autoFilter={from:"A4",to:`C${fim}`};
+    ws.autoFilter={from:"C1",to:`F${fim}`};
     ws.addConditionalFormatting({ref:fx,rules:[
       {type:"cellIs",operator:"equal",formulae:['"Sim"'],style:{fill:{type:"pattern",pattern:"solid",bgColor:{argb:"FFDCF0E3"}},font:{color:{argb:"FF1F7A43"},bold:true}}},
       {type:"cellIs",operator:"equal",formulae:['"Não"'],style:{fill:{type:"pattern",pattern:"solid",bgColor:{argb:"FFF8DCDA"}},font:{color:{argb:"FFB3261E"},bold:true}}}]});
   }
-  const t0=fim+2;
-  [["Tem",`COUNTIF(${fx},"Sim")`],["Não tem",`COUNTIF(${fx},"Não")`],["Falta conferir",`${itens.length}-COUNTIF(${fx},"Sim")-COUNTIF(${fx},"Não")`]].forEach(([l,f],k)=>{
-    const r=ws.getRow(t0+k);r.getCell(2).value=l;r.getCell(2).alignment={horizontal:"right"};r.getCell(2).font={bold:true};
-    r.getCell(3).value={formula:f};r.getCell(3).alignment={horizontal:"center"};r.getCell(3).font={bold:true}});
   return fx;
 }
 async function exportEmpXlsx(pessoa,btn){
@@ -986,17 +986,19 @@ async function exportEmpXlsx(pessoa,btn){
     const by=emprestadosPorPessoa();
     const pessoas=pessoa?[pessoa]:Object.keys(by).sort((x,y)=>x.localeCompare(y,"pt-BR"));
     const wb=new ExcelJS.Workbook();wb.creator="Inventário Suporte Técnico";wb.created=new Date();
-    const usadas=new Set();let res=null;
-    if(!pessoa){res=wb.addWorksheet(nomeAba("Resumo",usadas),{views:[{state:"frozen",ySplit:1}]});
-      res.columns=[{header:"Pessoa",width:24},{header:"Itens",width:9},{header:"Tem",width:9},{header:"Não tem",width:10},{header:"Falta conferir",width:15}];
-      res.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill=XL.head;c.border=XL.borda})}
+    const usadas=new Set();
+    const res=wb.addWorksheet(nomeAba("Resumo",usadas),{views:[{state:"frozen",ySplit:1}]});
+    res.columns=[{header:"Pessoa",width:24},{header:"Itens",width:9},{header:"Tem",width:9},{header:"Não tem",width:10},{header:"Falta conferir",width:15}];
+    res.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill=XL.head;c.border=XL.borda});
     pessoas.forEach((p,k)=>{
       const nome=nomeAba(p,usadas),fx=abaChecklist(wb,nome,p,by[p]||[]);
-      if(res){const ref=`'${nome}'!${fx}`,n=(by[p]||[]).length,r=res.getRow(2+k);
-        r.values=[p,n,{formula:`COUNTIF(${ref},"Sim")`},{formula:`COUNTIF(${ref},"Não")`},{formula:`${n}-COUNTIF(${ref},"Sim")-COUNTIF(${ref},"Não")`}];
-        r.getCell(1).value={text:p,hyperlink:`#'${nome}'!A1`};r.getCell(1).font={color:{argb:"FF0D6B73"},underline:true};r.eachCell(c=>c.border=XL.borda)}
+      const ref=`'${nome}'!${fx}`,n=(by[p]||[]).length,r=res.getRow(2+k);
+      r.values=[p,n,{formula:`COUNTIF(${ref},"Sim")`},{formula:`COUNTIF(${ref},"Não")`},{formula:`${n}-COUNTIF(${ref},"Sim")-COUNTIF(${ref},"Não")`}];
+      r.getCell(1).value={text:p,hyperlink:`#'${nome}'!C1`};r.getCell(1).font={color:{argb:"FF0D6B73"},underline:true};r.eachCell(c=>c.border=XL.borda);
     });
-    if(res){const n=pessoas.length,r=res.getRow(2+n);r.values=["TOTAL",...["B","C","D","E"].map(c=>({formula:`SUM(${c}2:${c}${1+n})`}))];r.font={bold:true};r.eachCell(c=>c.border=XL.borda)}
+    {const n=pessoas.length,r=res.getRow(2+n);r.values=["TOTAL",...["B","C","D","E"].map(c=>({formula:`SUM(${c}2:${c}${1+n})`}))];r.font={bold:true};r.eachCell(c=>c.border=XL.borda)}
+    const nota=res.getRow(pessoas.length+4);nota.getCell(1).value=`Gerado em ${fmtDate(today())} pelo portal. Preencha "Tem o item?" (Sim/Não) e "Observação" em cada aba; não mude a ordem das colunas nem apague a linha de cabeçalho, para poder importar depois.`;
+    nota.getCell(1).font={italic:true,color:{argb:"FF5B6873"},size:10};
     const buf=await wb.xlsx.writeBuffer();
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
     a.download=pessoa?`checklist-emprestimos-${nomeArq(pessoa)}-${today()}.xlsx`:`checklist-emprestimos-${today()}.xlsx`;
