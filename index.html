@@ -299,7 +299,7 @@ dt{color:var(--muted);font-size:13px} dd{margin:0;min-width:0;overflow-wrap:anyw
 
   <!-- EMPRESTIMOS -->
   <section id="tab-emprestimos" hidden>
-    <div class="meta" style="margin-top:0"><h2 style="margin:0">Empréstimos</h2><button class="btn" id="empXlsx" type="button">Relatório em Excel</button></div>
+    <div class="meta" style="margin-top:0"><h2 style="margin:0">Empréstimos</h2><button class="btn" id="empXlsx" type="button">Relatório em Excel (todas as pessoas)</button></div>
     <p class="lead">Itens que estão fora do armário agora, agrupados por pessoa. Para registrar um empréstimo novo, busque o item na aba Buscar e clique nele.</p>
     <div id="ativos"></div>
     <h2 style="margin-top:28px">Histórico</h2>
@@ -915,7 +915,7 @@ function renderEmp(){
   const by={};out.forEach(i=>{const p=i.emprestimo.pessoa||"(sem nome)";(by[p]=by[p]||[]).push(i)});
   emprestimos.filter(e=>!e.itemKey&&!e.devolucao).forEach(e=>{const p=e.pessoa||"(sem nome)";(by[p]=by[p]||[]).push({avulso:e})});
   const people=Object.keys(by).sort((a,b)=>by[b].length-by[a].length||a.localeCompare(b));
-  $("#ativos").innerHTML=people.length?people.map(p=>`<details class="person"><summary><span>${esc(p)}</span><span class="pill out">${by[p].length} ${by[p].length===1?"item":"itens"}</span></summary>
+  $("#ativos").innerHTML=people.length?people.map(p=>`<details class="person"><summary><span style="flex:1">${esc(p)}</span><span class="pill out">${by[p].length} ${by[p].length===1?"item":"itens"}</span><button class="btn sm" type="button" data-empxl="${esc(p)}" title="Baixar em Excel só os itens de ${esc(p)}">Excel</button></summary>
     <div class="tablebox"><table><thead><tr><th>Código</th><th>Item</th><th>Desde</th><th>Motivo</th><th></th></tr></thead><tbody>
     ${by[p].map(i=>i.avulso?`<tr><td><span class="code none">sem cadastro</span></td><td><div class="desc">${esc(i.avulso.descricao)}</div><div class="sub">Retirada avulsa pelo QR code${i.avulso.setor?" · "+esc(i.avulso.setor):""}</div></td><td>${fmtDate(i.avulso.retirada)}</td><td>${esc(i.avulso.motivo||"—")}</td>
     <td><button class="btn sm" data-avulso="${esc(i.avulso.id)}">Devolver</button></td></tr>`:`<tr><td>${codeHtml(i.codigo)}</td><td><div class="desc">${esc(i.descricao)}</div><div class="sub">${esc(whereTxt(i))}</div></td><td>${i.emprestimo.desde?fmtDate(i.emprestimo.desde):"—"}</td><td>${esc(i.emprestimo.motivo||"—")}</td>
@@ -925,7 +925,8 @@ function renderEmp(){
   $("#hist").innerHTML=h.length?h.map(x=>`<tr><td>${codeHtml(x.codigo)}</td><td>${esc(x.descricao)}</td><td>${esc(x.pessoa)}</td><td>${fmtDate(x.retirada)}</td><td>${x.devolucao?fmtDate(x.devolucao):`<span class="pill out">Em aberto</span>`}</td><td>${esc(x.motivo||"—")}${x.obsDevolucao?`<div class="sub">${esc(x.obsDevolucao)}</div>`:""}</td></tr>`).join("")
     :`<tr><td colspan="6" class="empty">Nenhum empréstimo registrado pelo portal ainda.</td></tr>`;
 }
-$("#tab-emprestimos").addEventListener("click",async e=>{const b=e.target.closest("[data-open]");if(b)openItem(b.dataset.open);
+$("#tab-emprestimos").addEventListener("click",async e=>{const xl=e.target.closest("[data-empxl]");if(xl){e.preventDefault();exportEmpXlsx(xl.dataset.empxl,xl);return}
+  const b=e.target.closest("[data-open]");if(b)openItem(b.dataset.open);
   const a=e.target.closest("[data-avulso]");if(!a)return;a.disabled=true;
   const r=await sb.rpc("devolver_avulso",{p_emprestimo:a.dataset.avulso,p_obs:""});
   if(r.error){toast((r.error.message||"Não foi possível devolver.").replace(/^.*?exception:\s*/i,""),true);a.disabled=false;return}
@@ -944,35 +945,41 @@ function sheetFrom(X,head,rows,widths){
   ws["!freeze"]={xSplit:0,ySplit:1};ws["!views"]=[{state:"frozen",ySplit:1,topLeftCell:"A2"}];
   return ws;
 }
-async function exportEmpXlsx(){
-  const b=$("#empXlsx");b.disabled=true;const txt=b.textContent;b.textContent="Gerando…";
+const nomeAba=(n,usadas)=>{let b=String(n||"(sem nome)").replace(/[\[\]:*?\/\\]/g," ").trim().slice(0,31)||"Pessoa",x=b,i=2;while(usadas.has(x.toLowerCase()))x=b.slice(0,28)+" "+(i++);usadas.add(x.toLowerCase());return x};
+const nomeArq=n=>norm(n).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"pessoa";
+async function exportEmpXlsx(pessoa,btn){
+  const b=btn||$("#empXlsx");b.disabled=true;const txt=b.textContent;b.textContent="Gerando…";
   try{
     const X=await xlsxLib();
-    // 1) emprestados agora
+    // emprestados agora: [pessoa, código, item, desc SAP, nº SAP, local, desde, dias, previsão, situação, motivo, tipo]
     const ag=[];
-    active().filter(i=>i.emprestimo).forEach(i=>{const e=i.emprestimo,d=diasDesde(e.desde),pv=dt(e.previsao);
-      ag.push([e.pessoa||"(sem nome)",i.codigo||"",i.descricao||"",i.descricaoSap||"",i.numItem||"",whereTxt(i),dt(e.desde),d,pv,pv&&pv<dt(today())?"Atrasado":"",e.motivo||"","Cadastrado"])});
+    active().filter(i=>i.emprestimo).forEach(i=>{const e=i.emprestimo,pv=dt(e.previsao);
+      ag.push([e.pessoa||"(sem nome)",i.codigo||"",i.descricao||"",i.descricaoSap||"",i.numItem||"",whereTxt(i),dt(e.desde),diasDesde(e.desde),pv,pv&&pv<dt(today())?"Atrasado":"",e.motivo||"","Cadastrado"])});
     emprestimos.filter(e=>!e.itemKey&&!e.devolucao).forEach(e=>{const pv=dt(e.previsao);
       ag.push([e.pessoa||"(sem nome)","",e.descricao||"","","","Retirada avulsa (QR)"+(e.setor?" · "+e.setor:""),dt(e.retirada),diasDesde(e.retirada),pv,pv&&pv<dt(today())?"Atrasado":"",e.motivo||"","Sem cadastro"])});
     ag.sort((a,b)=>String(a[0]).localeCompare(b[0],"pt-BR")||String(a[1]).localeCompare(b[1],"pt-BR",{numeric:true}));
-    const ws1=sheetFrom(X,["Pessoa","Código","Item","Descrição SAP","Nº SAP","Local de origem","Desde","Dias fora","Previsão de devolução","Situação","Motivo","Tipo"],ag,[22,12,40,40,16,26,12,10,14,10,30,13]);
-    // 2) resumo por pessoa
-    const by={};ag.forEach(r=>{const o=by[r[0]]=by[r[0]]||{n:0,mais:null,atr:0};o.n++;if(r[6]&&(!o.mais||r[6]<o.mais))o.mais=r[6];if(r[9])o.atr++});
-    const res=Object.entries(by).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0],"pt-BR")).map(([p,o])=>[p,o.n,o.mais,o.mais?diasDesde(o.mais.toISOString().slice(0,10)):null,o.atr]);
-    res.push(["TOTAL",ag.length,null,null,ag.filter(r=>r[9]).length]);
-    const ws2=sheetFrom(X,["Pessoa","Itens emprestados","Empréstimo mais antigo","Dias (mais antigo)","Atrasados"],res,[26,16,20,16,10]);
-    // 3) histórico completo
-    const hs=[...emprestimos].sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||"")).map(e=>[e.codigo||"",e.descricao||"",e.pessoa||"",e.setor||"",dt(e.retirada),dt(e.previsao),dt(e.devolucao),e.devolucao?"Devolvido":"Em aberto",e.motivo||"",e.obsDevolucao||"",e.transferidoDe?"Transferido de "+e.transferidoDe:""]);
-    const ws3=sheetFrom(X,["Código","Item","Pessoa","Setor","Retirada","Previsão","Devolução","Situação","Motivo","Obs. da devolução","Observação"],hs,[12,40,22,16,12,12,12,11,30,30,24]);
-    const wb=X.utils.book_new();
-    X.utils.book_append_sheet(wb,ws1,"Emprestados agora");X.utils.book_append_sheet(wb,ws2,"Resumo por pessoa");X.utils.book_append_sheet(wb,ws3,"Histórico");
-    wb.Props={Title:"Empréstimos - Inventário Suporte Técnico",CreatedDate:new Date()};
-    X.writeFile(wb,`emprestimos-inventario-${today()}.xlsx`,{compression:true});
-    toast(`Relatório gerado: ${ag.length} ${ag.length===1?"item emprestado":"itens emprestados"}, ${hs.length} registros no histórico.`);
+    const HEAD=["Código","Item","Descrição SAP","Nº SAP","Local de origem","Desde","Dias fora","Previsão de devolução","Situação","Motivo","Tipo"],W=[12,40,40,16,26,12,10,14,10,30,13];
+    const histRows=lista=>lista.sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||"")).map(e=>[e.codigo||"",e.descricao||"",e.pessoa||"",e.setor||"",dt(e.retirada),dt(e.previsao),dt(e.devolucao),e.devolucao?"Devolvido":"Em aberto",e.motivo||"",e.obsDevolucao||"",e.transferidoDe?"Transferido de "+e.transferidoDe:""]);
+    const HH=["Código","Item","Pessoa","Setor","Retirada","Previsão","Devolução","Situação","Motivo","Obs. da devolução","Observação"],HW=[12,40,22,16,12,12,12,11,30,30,24];
+    const wb=X.utils.book_new(),usadas=new Set();
+    const by={};ag.forEach(r=>(by[r[0]]=by[r[0]]||[]).push(r));
+    const pessoas=pessoa?[pessoa]:Object.keys(by).sort((a,b)=>by[b].length-by[a].length||a.localeCompare(b,"pt-BR"));
+    if(!pessoa){
+      const res=pessoas.map(p=>{const l=by[p],mais=l.map(r=>r[6]).filter(Boolean).sort((a,b)=>a-b)[0]||null;return[p,l.length,mais,mais?Math.round((dt(today())-mais)/864e5):null,l.filter(r=>r[9]).length]});
+      res.push(["TOTAL",ag.length,null,null,ag.filter(r=>r[9]).length]);
+      X.utils.book_append_sheet(wb,sheetFrom(X,["Pessoa","Itens emprestados","Empréstimo mais antigo","Dias (mais antigo)","Atrasados"],res,[26,16,20,16,10]),nomeAba("Resumo por pessoa",usadas));
+    }
+    pessoas.forEach(p=>{const l=(by[p]||[]).map(r=>r.slice(1));X.utils.book_append_sheet(wb,sheetFrom(X,HEAD,l,W),nomeAba(p,usadas))});
+    const hist=histRows(emprestimos.filter(e=>!pessoa||(e.pessoa||"(sem nome)")===pessoa));
+    X.utils.book_append_sheet(wb,sheetFrom(X,HH,hist,HW),nomeAba(pessoa?"Histórico":"Histórico geral",usadas));
+    wb.Props={Title:"Empréstimos"+(pessoa?" - "+pessoa:"")+" - Inventário Suporte Técnico",CreatedDate:new Date()};
+    X.writeFile(wb,pessoa?`emprestimos-${nomeArq(pessoa)}-${today()}.xlsx`:`emprestimos-por-pessoa-${today()}.xlsx`,{compression:true});
+    const n=pessoa?(by[pessoa]||[]).length:ag.length;
+    toast(pessoa?`Relatório de ${pessoa}: ${n} ${n===1?"item":"itens"} com ${pessoa} agora.`:`Relatório gerado: ${pessoas.length} pessoas, uma aba para cada (${n} itens emprestados).`);
   }catch(err){console.error(err);toast("Não foi possível gerar o Excel. Verifique a internet e tente de novo.",true)}
   finally{b.disabled=false;b.textContent=txt}
 }
-$("#empXlsx").addEventListener("click",exportEmpXlsx);
+$("#empXlsx").addEventListener("click",()=>exportEmpXlsx());
 
 /* ---------- contagem ---------- */
 function bars(el,rows){
